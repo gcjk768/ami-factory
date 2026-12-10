@@ -1,8 +1,12 @@
 ---
 tags: [active]
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 # Changelog
+
+## 2026-12-11
+
+- Redrew both diagrams to presales standard: AWS architecture icons, numbered steps with a legend, GitHub and GitLab logos, GitLab status icons.
 
 ## 2026-12-10
 

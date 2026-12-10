@@ -25,7 +25,7 @@ I did not run it in an AWS account. All that needs no AWS account is proven here
 
 ![Architecture: GitHub Actions pipeline and the AWS resources](docs/diagrams/architecture.drawio.png)
 
-Dashed boxes are planned and not built yet.
+The numbers in the diagram match the steps in its legend. Dashed boxes are planned and not built yet. The diagram uses the AWS architecture icons.
 
 ### The same design in GitLab CI
 
