@@ -4,7 +4,7 @@ updated: 2026-12-10
 ---
 # App Overview
 
-A GitHub Actions pipeline that bakes, gates, tests and releases hardened AMIs in a personal AWS sandbox account.
+A GitHub Actions pipeline that bakes, gates, tests and releases hardened AMIs. It is a template: James has no AWS account for it (2026-12-10), so nothing is applied or baked. Proof is the GitHub dry run, the unit tests and `terraform validate`.
 
 - Infrastructure: `infra/terraform/` (OIDC role, bucket, VPC, instance profile, SSM parameters, budget)
 - Keyless login: `.github/actions/aws-login/action.yml`

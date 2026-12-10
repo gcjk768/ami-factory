@@ -8,6 +8,6 @@ terraform {
     }
   }
 
-  # The state is a local file. One person uses this sandbox account.
+  # The state is a local file. Use a remote backend when more than one person applies it.
   # For a team: move the state to an S3 backend with a lock.
 }

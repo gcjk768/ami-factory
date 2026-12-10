@@ -4,14 +4,16 @@
 
 A GitHub Actions pipeline that builds, gates, tests and releases hardened Amazon Machine Images (AMIs). The pipeline is the product. The scripts that install software on the images are small on purpose.
 
-I built this project in my own time, in a personal AWS sandbox account. It uses the design of an AMI pipeline that I built and operated at work.
+This repository is a **template**. I built it in my own time. It uses the design of an AMI pipeline that I built and operated at work.
+
+I did not run it in an AWS account. All that needs no AWS account is proven here: the pipeline runs green on GitHub in `release-plan` mode, the bake logic has unit tests with fake AWS clients, and the Terraform passes `terraform validate` and a Trivy scan. To bake real AMIs, apply the Terraform in your own account (see [Use this template](#use-this-template)). Expect to correct some details on your first real run.
 
 ## Status
 
 | Milestone | Content | State |
 | --- | --- | --- |
-| 1 | Terraform infrastructure, keyless login from GitHub to AWS | Code done, not applied yet |
-| 2 | One image end to end: approve, upload, bake, terminate | Code and unit tests done. Dry run green on GitHub. Not run in AWS yet |
+| 1 | Terraform infrastructure, keyless login from GitHub to AWS | Code done and validated. You apply it in your account |
+| 2 | One image end to end: approve, upload, bake, terminate | Code and unit tests done. Dry run green on GitHub |
 | 3 | One lane for each image, sized to the EC2 capacity | Lanes done (dry run green). Sizing rule has unit tests; the AWS numbers come in milestone 5 |
 | 4 | Tests on the new AMI through SSM Run Command | Planned |
 | 5 | Gates: CVE gate, test-coverage gate, capacity cap, sync check | CVE gate done and blocking. Others planned |
@@ -31,7 +33,7 @@ flowchart LR
     plan --> lanes["one lane per image<br/>CVE gate, bake, test"]
     lanes --> verdict["verdict<br/>tag, share, release record"]
   end
-  subgraph aws["AWS sandbox account"]
+  subgraph aws["Your AWS account"]
     oidc["IAM role<br/>GitHub OIDC"]
     s3["S3 (versioned)<br/>userdata, state"]
     ssm["SSM Automation<br/>builder, create image"]
@@ -48,6 +50,16 @@ flowchart LR
 - **Cost first.** `t3.micro` and `t3.small`, one region, no NAT gateway, each pipeline instance terminated, and a budget alarm.
 - **Least privilege.** The pipeline role gets only the actions that the current milestone uses.
 - **Each script runs on a computer and in the pipeline.** Each script that calls AWS has `--dry-run`.
+
+## Use this template
+
+You need an AWS account, Terraform and the GitHub CLI. Cost: one `t3.micro` builder for some minutes for each image, and the snapshots of the AMIs that you keep.
+
+1. Make your own repository from this one (Use this template, or fork).
+2. Apply the infrastructure (commands below). Set `github_repository` to your repository.
+3. Make the environment `release` in your repository settings, with yourself as required reviewer.
+4. Run `release` in mode `login-check`, then `release-plan`, then `release`.
+5. Add your images: a folder in `images/` with an `image.json`, and its name in the lists of `release.yml`. A unit test fails when the name is not in the lists.
 
 ## Milestone 1: infrastructure
 
@@ -76,8 +88,8 @@ gh workflow run release.yml                    # the job prints the assumed role
 | --- | --- |
 | Form to image list, CVE gate, bake plan, lanes | Runs on GitHub in `release-plan` mode. No AWS call |
 | Bake control flow: AMI ID is the test of success, retry only on a capacity error, builder terminated after success, failure, timeout and cancel | Unit tests with fake AWS clients (`scripts/tests/`) |
-| Terraform, with the SSM runbook and the IAM roles | `terraform validate` and Trivy. **Not applied** |
-| The runbook in AWS, the real bake | **Not run yet.** The first real run can show errors that a fake client cannot |
+| Terraform, with the SSM runbook and the IAM roles | `terraform validate` and Trivy. Not applied to an account |
+| The runbook in AWS, the real bake | **Not run.** I have no AWS account for this project. A first real run can show errors that a fake client cannot |
 
 ## Bake one image
 

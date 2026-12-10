@@ -4,7 +4,7 @@ updated: 2026-12-10
 ---
 # Roadmap
 
-1. Terraform infrastructure and OIDC login. Code done; apply needs an AWS login with admin rights.
+1. Terraform infrastructure and OIDC login. Code done. The user of the template applies it.
 2. One image end to end: approve, upload, bake, terminate. Code done; first AWS run is open.
 3. One lane for each image (matrix of a reusable workflow), sized to the EC2 capacity. Lanes done; fixed at 2 until milestone 5 reads the quota.
 4. Terratest through SSM Run Command, JSON results, PDF report.

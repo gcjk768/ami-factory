@@ -1,4 +1,4 @@
-# Cost alarm for the sandbox account.
+# Cost alarm for the account.
 resource "aws_budgets_budget" "monthly" {
   count = var.budget_email == "" ? 0 : 1
 
