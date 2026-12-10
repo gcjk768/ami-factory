@@ -1,5 +1,14 @@
 # The release pipeline. Start it from the Actions tab (Run workflow).
-# Milestone 1 has one job: it proves the keyless login to AWS.
+#
+# Modes:
+#   release-plan  No AWS call. Resolves the form, runs the CVE gate for each
+#                 selected image and prints what the bake would do.
+#   release       The real bake. Waits for approval (environment "release"),
+#                 uploads the scripts to S3, then bakes each image in its lane.
+#   login-check   Proves the keyless login to AWS.
+#
+# A test in scripts/tests fails when an image or group of images/ is not in
+# the lists below.
 ---
 name: release
 
@@ -9,9 +18,51 @@ on:
       mode:
         description: What to run
         type: choice
-        default: login-check
+        default: release-plan
         options:
+          - release-plan
+          - release
           - login-check
+      images:
+        description: Which images (ignored when you pick an image below)
+        type: choice
+        default: changed-files
+        options:
+          - changed-files
+          - all
+          - al2023
+          - ubuntu
+      image_1:
+        description: Pick an image (replaces the list above)
+        type: choice
+        default: none
+        options:
+          - none
+          - al2023-base
+          - al2023-nginx
+          - ubuntu-base
+      image_2:
+        description: Pick a second image
+        type: choice
+        default: none
+        options:
+          - none
+          - al2023-base
+          - al2023-nginx
+          - ubuntu-base
+      image_3:
+        description: Pick a third image
+        type: choice
+        default: none
+        options:
+          - none
+          - al2023-base
+          - al2023-nginx
+          - ubuntu-base
+      base:
+        description: "Base AMI: latest, previous, previous-2 to previous-4, an AMI ID or a date (YYYY-MM-DD)"
+        type: string
+        default: latest
 
 permissions:
   contents: read
@@ -21,7 +72,96 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Resolves the form one time. Later jobs read the result.
+  choice:
+    if: inputs.mode != 'login-check'
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      lanes: ${{ steps.plan.outputs.lanes }}
+      has_images: ${{ steps.plan.outputs.has_images }}
+      run_id: ${{ steps.plan.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Resolve the form
+        id: choice
+        env:
+          IMAGES: ${{ inputs.images }}
+          IMAGE_1: ${{ inputs.image_1 }}
+          IMAGE_2: ${{ inputs.image_2 }}
+          IMAGE_3: ${{ inputs.image_3 }}
+          BASE: ${{ inputs.base }}
+        run: |
+          git diff --name-only HEAD~1 HEAD > "$RUNNER_TEMP/changed.txt" || true
+          python3 scripts/release_choice.py --images "$IMAGES" --image "$IMAGE_1" --image "$IMAGE_2" --image "$IMAGE_3" \
+            --base "$BASE" --ref "$GITHUB_SHA" --changed-files "$RUNNER_TEMP/changed.txt"
+      - name: Bake plan
+        id: plan
+        env:
+          SELECTED: ${{ steps.choice.outputs.sel_images }}
+          BASE: ${{ steps.choice.outputs.sel_base }}
+        run: |
+          # ponytail: fixed 2 lanes; milestone 5 sizes them from the vCPU quota (scripts/capacity.py)
+          python3 scripts/bake_plan.py --selected "$SELECTED" --base "$BASE" --lanes 2
+          echo "run_id=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
+  # The approval point of a real release. The scripts go to a folder of this
+  # run, so a builder always runs the scripts of the approved commit.
+  upload:
+    if: inputs.mode == 'release' && needs.choice.outputs.has_images == 'true'
+    needs: choice
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/aws-login
+        with:
+          role-arn: ${{ vars.AWS_ROLE_ARN }}
+          region: ${{ vars.AWS_REGION }}
+      - name: Upload the scripts to S3
+        env:
+          RUN_ID: ${{ needs.choice.outputs.run_id }}
+        run: |
+          bucket="$(aws ssm get-parameter --name /ami-factory/bucket --query Parameter.Value --output text)"
+          aws s3 sync images/ "s3://${bucket}/userdata/${RUN_ID}/" --only-show-errors
+          echo "Scripts of ${GITHUB_SHA} uploaded to userdata/${RUN_ID}/" >> "$GITHUB_STEP_SUMMARY"
+
+  lane:
+    if: >-
+      always() && needs.choice.outputs.has_images == 'true'
+      && (needs.upload.result == 'success' || (needs.upload.result == 'skipped' && inputs.mode == 'release-plan'))
+    needs: [choice, upload]
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.choice.outputs.lanes) }}
+      matrix: ${{ fromJSON(needs.choice.outputs.matrix) }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/lane.yml
+    with:
+      image: ${{ matrix.image }}
+      base: ${{ matrix.base }}
+      run-id: ${{ needs.choice.outputs.run_id }}
+      dry-run: ${{ inputs.mode != 'release' }}
+
+  nothing-to-bake:
+    if: needs.choice.outputs.has_images == 'false'
+    needs: choice
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "No image is selected. Nothing to bake." | tee -a "$GITHUB_STEP_SUMMARY"
+
   aws-identity:
+    if: inputs.mode == 'login-check'
     runs-on: ubuntu-24.04
     permissions:
       contents: read

@@ -1,0 +1,4 @@
+tool,version_match,affected,cve_ids,severity,note
+jq,1.7,jq 1.7,CVE-2023-50246;CVE-2023-50268,high,Fixed in jq 1.7.1
+jq,1.6,jq 1.6 and older,CVE-2023-50246;CVE-2023-50268,high,Fixed in jq 1.7.1
+yq,4.1[0-9].*,yq before 4.20,SAMPLE-0001,medium,Sample row: shows a pattern match. Not a real advisory.

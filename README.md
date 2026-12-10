@@ -11,10 +11,10 @@ I built this project in my own time, in a personal AWS sandbox account. It uses 
 | Milestone | Content | State |
 | --- | --- | --- |
 | 1 | Terraform infrastructure, keyless login from GitHub to AWS | Code done, not applied yet |
-| 2 | One image end to end: approve, upload, bake, terminate | Planned |
-| 3 | One lane for each image, sized to the EC2 capacity | Planned |
+| 2 | One image end to end: approve, upload, bake, terminate | Code and unit tests done. Dry run green on GitHub. Not run in AWS yet |
+| 3 | One lane for each image, sized to the EC2 capacity | Lanes done (dry run green). Sizing rule has unit tests; the AWS numbers come in milestone 5 |
 | 4 | Tests on the new AMI through SSM Run Command | Planned |
-| 5 | Gates: CVE gate, test-coverage gate, capacity cap, sync check | Planned |
+| 5 | Gates: CVE gate, test-coverage gate, capacity cap, sync check | CVE gate done and blocking. Others planned |
 | 6 | Test mode for a feature branch, with S3 restore | Planned |
 | 7 | Verdict, release, share, scheduled cleanup | Planned |
 | 8 | Documentation and diagrams | Planned |
@@ -70,12 +70,33 @@ gh variable set AWS_REGION --body "$(terraform output -raw aws_region)"
 gh workflow run release.yml                    # the job prints the assumed role
 ```
 
+## What is proven, and what is not
+
+| Part | Proof |
+| --- | --- |
+| Form to image list, CVE gate, bake plan, lanes | Runs on GitHub in `release-plan` mode. No AWS call |
+| Bake control flow: AMI ID is the test of success, retry only on a capacity error, builder terminated after success, failure, timeout and cancel | Unit tests with fake AWS clients (`scripts/tests/`) |
+| Terraform, with the SSM runbook and the IAM roles | `terraform validate` and Trivy. **Not applied** |
+| The runbook in AWS, the real bake | **Not run yet.** The first real run can show errors that a fake client cannot |
+
+## Bake one image
+
+```bash
+python scripts/cve_gate.py check --image al2023-base          # exit 0 pass, 1 blocked, 3 cannot check
+python scripts/bake.py run --image al2023-base --run-id local-1 --dry-run
+python -m pytest scripts/tests
+```
+
+In GitHub: Actions, `release`, Run workflow. `release-plan` makes no AWS call. `release` waits for approval in the `release` environment, uploads `images/` to `s3://<bucket>/userdata/<run>/`, then starts the runbook `ami-factory-bake` for each image.
+
 ## Workflows
 
 | Workflow | Trigger | Does |
 | --- | --- | --- |
 | `quality.yml` | push | `terraform fmt` and `validate`, Trivy configuration scan, and secret detection, SAST, dependency scan and the hard gate from [ci-templates](https://github.com/gcjk768/ci-templates) |
-| `release.yml` | Run workflow | Milestone 1: the keyless login check |
+| `quality.yml` (job `scripts`) | push | ShellCheck on the install scripts, Ruff and the unit tests |
+| `release.yml` | Run workflow | `release-plan` (no AWS), `release` (approval, upload, bake), `login-check` |
+| `lane.yml` | called by `release.yml` | One image: CVE gate, then bake. One lane for each image |
 
 ## Licence
 

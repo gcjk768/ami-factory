@@ -1,0 +1,88 @@
+# One lane: the pipeline of one image. The release workflow starts one lane
+# for each image in the bake plan (a matrix), so a blocked image does not
+# stop the other images.
+#
+# Jobs: cve (blocks this image only) -> bake.
+# With dry-run: true the bake job prints its plan and makes no AWS call.
+---
+name: lane
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Image name (a folder in images/)
+        type: string
+        required: true
+      base:
+        description: Base AMI choice (latest, previous, previous-2 to previous-4, AMI ID or date)
+        type: string
+        default: latest
+      run-id:
+        description: Identifier of the release. Also the S3 folder of the scripts.
+        type: string
+        required: true
+      dry-run:
+        description: Print the plan only. No AWS call.
+        type: boolean
+        default: true
+    outputs:
+      ami:
+        description: ID of the new AMI (empty in a dry run)
+        value: ${{ jobs.bake.outputs.ami }}
+
+permissions:
+  contents: read
+
+jobs:
+  cve:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: CVE gate (no off switch)
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: python3 scripts/cve_gate.py check --image "$IMAGE"
+
+  bake:
+    needs: cve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      ami: ${{ steps.bake.outputs.ami }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - if: ${{ !inputs.dry-run }}
+        uses: ./.github/actions/aws-login
+        with:
+          role-arn: ${{ vars.AWS_ROLE_ARN }}
+          region: ${{ vars.AWS_REGION }}
+      - name: Install boto3
+        if: ${{ !inputs.dry-run }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r scripts/requirements.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Bake
+        id: bake
+        env:
+          IMAGE: ${{ inputs.image }}
+          BASE: ${{ inputs.base }}
+          RUN_ID: ${{ inputs.run-id }}
+          DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
+        run: |
+          # shellcheck disable=SC2086  # DRY_RUN is one flag or empty
+          python3 scripts/bake.py run --image "$IMAGE" --base "$BASE" --run-id "$RUN_ID" $DRY_RUN
+      - if: ${{ always() && !inputs.dry-run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bake-state__${{ inputs.image }}
+          path: out/
+          if-no-files-found: ignore

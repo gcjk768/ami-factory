@@ -1,0 +1,14 @@
+{
+  "name": "al2023-nginx",
+  "group": "al2023",
+  "base_ami": {
+    "owner": "amazon",
+    "name_filter": "al2023-ami-2023.*-kernel-*-x86_64"
+  },
+  "instance_type": "t3.micro",
+  "scripts": [
+    "common/00-baseline.sh",
+    "common/10-tools.sh",
+    "al2023-nginx/20-nginx.sh"
+  ]
+}

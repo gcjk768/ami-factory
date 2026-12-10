@@ -14,6 +14,8 @@ permissions:
 env:
   IMAGE_TERRAFORM: "hashicorp/terraform:1.17.3"
   IMAGE_TRIVY: "aquasec/trivy:0.77.0"
+  IMAGE_SHELLCHECK: "koalaman/shellcheck-alpine:v0.12.0"
+  IMAGE_PYTHON: "python:3.12.16-slim-bookworm"
 
 jobs:
   terraform:
@@ -33,13 +35,30 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e TRIVY_CACHE_DIR=/tmp/trivy -v "$PWD:/src" -w /src "$IMAGE_TRIVY" \
             config --severity HIGH,CRITICAL --exit-code 1 infra/terraform
 
+  # The pipeline scripts and the install scripts of the images.
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: ShellCheck, install scripts
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src "$IMAGE_SHELLCHECK" sh -c 'find images -name "*.sh" -exec shellcheck {} +'
+      - name: Ruff and unit tests (the AWS clients are fakes)
+        run: |
+          docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/src:ro" -w /src "$IMAGE_PYTHON" sh -c '
+            pip install --quiet --root-user-action=ignore ruff==0.17.6 pytest==9.2.0 &&
+            ruff check --no-cache scripts && ruff format --no-cache --check scripts &&
+            python -m pytest -q -p no:cacheprovider scripts/tests'
+
   security:
     uses: gcjk768/ci-templates/.github/workflows/security.yml@v1.0.0
     with:
       app-name: ami-factory
 
   gate:
-    needs: [terraform, security]
+    needs: [terraform, scripts, security]
     uses: gcjk768/ci-templates/.github/workflows/gate.yml@v1.0.0
     with:
       app-name: ami-factory

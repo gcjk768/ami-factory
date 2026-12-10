@@ -8,7 +8,12 @@ A GitHub Actions pipeline that bakes, gates, tests and releases hardened AMIs in
 
 - Infrastructure: `infra/terraform/` (OIDC role, bucket, VPC, instance profile, SSM parameters, budget)
 - Keyless login: `.github/actions/aws-login/action.yml`
-- Workflows: `.github/workflows/quality.yml`, `.github/workflows/release.yml`
+- Bake runbook and its roles: `infra/terraform/runbook.tf` (SSM Automation `ami-factory-bake`)
+- Images: `images/<image>/image.json` + install scripts; `images/run.sh` runs them on the builder
+- Pipeline scripts: `scripts/` (`release_choice.py`, `cve_gate.py`, `bake_plan.py`, `capacity.py`, `bake.py`, `common.py`); tests in `scripts/tests/`
+- CVE data: `data/cve_findings.csv`
+- Workflows: `.github/workflows/quality.yml`, `.github/workflows/release.yml`, `.github/workflows/lane.yml`
+- Exit codes of each gate: 0 pass, 1 fail, 2 warning, 3 cannot check
 - Decisions: `docs/decisions/`
 
 The build prompt is `ami-factory-prompt.md` in the parent project folder. It was written for GitLab CI; this repository uses GitHub Actions (decision of 2026-12-10). See [[Roadmap]].
