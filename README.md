@@ -21,28 +21,26 @@ I did not run it in an AWS account. All that needs no AWS account is proven here
 | 7 | Verdict, release, share, scheduled cleanup | Planned |
 | 8 | Documentation and diagrams | Planned |
 
-## Design (target)
+## Design
 
-```mermaid
-flowchart LR
-  subgraph gh["GitHub Actions"]
-    quality["quality<br/>lint, scans, gate"] --> precheck["precheck<br/>sync check, preview"]
-    precheck --> approve["approve<br/>(environment: release)"]
-    approve --> upload["upload scripts"]
-    upload --> plan["bake plan<br/>capacity lanes, CVE report"]
-    plan --> lanes["one lane per image<br/>CVE gate, bake, test"]
-    lanes --> verdict["verdict<br/>tag, share, release record"]
-  end
-  subgraph aws["Your AWS account"]
-    oidc["IAM role<br/>GitHub OIDC"]
-    s3["S3 (versioned)<br/>userdata, state"]
-    ssm["SSM Automation<br/>builder, create image"]
-    ec2["EC2 builder and test<br/>no inbound rule"]
-  end
-  gh -- "short-lived token" --> oidc
-  upload --> s3
-  lanes --> ssm --> ec2
-```
+![Architecture: GitHub Actions pipeline and the AWS resources](docs/diagrams/architecture.drawio.png)
+
+Dashed boxes are planned and not built yet.
+
+### The same design in GitLab CI
+
+The design comes from a GitLab CI pipeline. This wireframe shows how it looks there: the Run pipeline form, the stages with the manual approval job, and one child pipeline for each image. It is a wireframe, not a screenshot.
+
+![Wireframe of the pipeline in the GitLab interface](docs/diagrams/gitlab-wireframe.drawio.png)
+
+| GitLab CI | GitHub Actions (this repository) |
+| --- | --- |
+| Variables with `options:` in the Run pipeline form | `workflow_dispatch` inputs of type `choice` |
+| Manual job on a protected branch | Environment `release` with a required reviewer |
+| Trigger job and child pipeline for each image | Reusable workflow `lane.yml` in a matrix |
+| `resource_group: release` | `concurrency: release` |
+
+You can open the two `.drawio.png` files in [draw.io](https://app.diagrams.net) to change them. The diagram data is in the image.
 
 ## Ground rules
 

@@ -15,5 +15,6 @@ A GitHub Actions pipeline that bakes, gates, tests and releases hardened AMIs. I
 - Workflows: `.github/workflows/quality.yml`, `.github/workflows/release.yml`, `.github/workflows/lane.yml`
 - Exit codes of each gate: 0 pass, 1 fail, 2 warning, 3 cannot check
 - Decisions: `docs/decisions/`
+- Diagrams: `docs/diagrams/architecture.drawio.png`, `docs/diagrams/gitlab-wireframe.drawio.png`
 
 The build prompt is `ami-factory-prompt.md` in the parent project folder. It was written for GitLab CI; this repository uses GitHub Actions (decision of 2026-12-10). See [[Roadmap]].
