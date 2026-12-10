@@ -1,0 +1,39 @@
+# The release pipeline. Start it from the Actions tab (Run workflow).
+# Milestone 1 has one job: it proves the keyless login to AWS.
+---
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to run
+        type: choice
+        default: login-check
+        options:
+          - login-check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  aws-identity:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/aws-login
+        with:
+          role-arn: ${{ vars.AWS_ROLE_ARN }}
+          region: ${{ vars.AWS_REGION }}
+      - name: Who am I in AWS
+        run: |
+          aws sts get-caller-identity --query Arn --output text | sed -E 's/[0-9]{12}/<account>/' | tee -a "$GITHUB_STEP_SUMMARY"

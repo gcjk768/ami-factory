@@ -1,0 +1,45 @@
+# Runs on each push: lint and scans. No AWS access.
+# The secret detection, SAST and dependency scan come from my workflow
+# catalog (gcjk768/ci-templates), with its hard gate.
+---
+name: quality
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_TERRAFORM: "hashicorp/terraform:1.17.3"
+  IMAGE_TRIVY: "aquasec/trivy:0.77.0"
+
+jobs:
+  terraform:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: terraform fmt and validate
+        run: |
+          tf() { docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src/infra/terraform "$IMAGE_TERRAFORM" "$@"; }
+          tf fmt -check -recursive
+          tf init -backend=false -input=false
+          tf validate
+      - name: Trivy, infrastructure configuration
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e TRIVY_CACHE_DIR=/tmp/trivy -v "$PWD:/src" -w /src "$IMAGE_TRIVY" \
+            config --severity HIGH,CRITICAL --exit-code 1 infra/terraform
+
+  security:
+    uses: gcjk768/ci-templates/.github/workflows/security.yml@v1.0.0
+    with:
+      app-name: ami-factory
+
+  gate:
+    needs: [terraform, security]
+    uses: gcjk768/ci-templates/.github/workflows/gate.yml@v1.0.0
+    with:
+      app-name: ami-factory

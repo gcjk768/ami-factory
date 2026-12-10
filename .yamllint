@@ -1,0 +1,18 @@
+---
+extends: default
+
+ignore: |
+  node_modules/
+  package-lock.json
+
+rules:
+  line-length:
+    max: 160
+  comments:
+    min-spaces-from-content: 1
+  # The workflow key "on" is not a boolean.
+  truthy:
+    check-keys: false
+  # A template starts with its header comment, then the document start marker.
+  document-start:
+    present: true

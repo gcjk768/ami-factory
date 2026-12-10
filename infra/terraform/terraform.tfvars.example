@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars (that file is not committed) and set your values.
+github_repository = "your-user/ami-factory"
+budget_email      = "you@example.com"

@@ -1,0 +1,39 @@
+# Logs in to AWS with the GitHub OIDC token. No access keys.
+# The job needs `permissions: id-token: write`.
+# The step writes the token to a file and sets AWS_ROLE_ARN and
+# AWS_WEB_IDENTITY_TOKEN_FILE. The AWS CLI and boto3 then call
+# AssumeRoleWithWebIdentity themselves and renew the session when necessary.
+---
+name: aws-login
+description: Log in to AWS with the GitHub OIDC token (AssumeRoleWithWebIdentity).
+
+inputs:
+  role-arn:
+    description: ARN of the role to assume.
+    required: true
+  region:
+    description: AWS region.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Get the OIDC token and set the AWS environment
+      shell: bash
+      env:
+        ROLE_ARN: ${{ inputs.role-arn }}
+        REGION: ${{ inputs.region }}
+      run: |
+        test -n "$ROLE_ARN" || { echo "::error::The repository variable AWS_ROLE_ARN is empty."; exit 1; }
+        test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" || { echo "::error::The job needs 'permissions: id-token: write'."; exit 1; }
+        token_file="$RUNNER_TEMP/aws-web-identity-token"
+        curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" \
+          | python3 -c 'import json, sys; print(json.load(sys.stdin)["value"], end="")' > "$token_file"
+        {
+          echo "AWS_ROLE_ARN=$ROLE_ARN"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file"
+          echo "AWS_ROLE_SESSION_NAME=github-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "AWS_REGION=$REGION"
+          echo "AWS_DEFAULT_REGION=$REGION"
+        } >> "$GITHUB_ENV"
